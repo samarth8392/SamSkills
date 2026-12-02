@@ -26,6 +26,16 @@ test('provider subject matter does not make a skill agent-specific',()=>{
   assert.equal(raw.find(s=>s.id==='write-clinical-note').compatibility,'Model-agnostic');
 });
 
+test('newest sort orders addition dates descending and unknown dates last',()=>{
+  const fixture=prepare([
+    {...raw[0],id:'a-older',addedAt:'2024-01-01'},
+    {...raw[0],id:'b-unknown',addedAt:null},
+    {...raw[0],id:'z-newer-b',addedAt:'2025-01-01'},
+    {...raw[0],id:'z-newer-a',addedAt:'2025-01-01'},
+  ]);
+  assert.deepEqual(search(fixture,{sort:'newest'}).map(s=>s.id),['z-newer-a','z-newer-b','a-older','b-unknown']);
+});
+
 test('attribution is display metadata, not an additional search field',()=>{
   const fixture=prepare([{...raw[0],attribution:{authors:[{name:'UniqueCreditNotInInstructions'}],links:[]}}]);
   assert.equal(search(fixture,{query:'UniqueCreditNotInInstructions'}).length,0);

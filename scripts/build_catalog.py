@@ -3,10 +3,12 @@
 import argparse
 import collections
 import csv
+from datetime import date
 import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import yaml
 
@@ -64,8 +66,33 @@ def category(name, description, tags):
                 return label
     return 'General tools'
 
+def git_added_dates(root):
+    result = subprocess.run(
+        ['git', 'log', '--reverse', '--format=%ad', '--date=short', '--diff-filter=A', '--name-only', '--', 'skills/*/SKILL.md'],
+        cwd=(root / 'skills').resolve().parent, capture_output=True, text=True, check=False,
+    )
+    if result.returncode:
+        return {}
+    dates = {}
+    current_date = None
+    for line in result.stdout.splitlines():
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', line):
+            current_date = line
+        elif current_date and re.fullmatch(r'skills/[^/]+/SKILL\.md', line):
+            dates.setdefault(line.split('/')[1], current_date)
+    return dates
+
+def skill_added_dates(root, names):
+    path = root / 'catalog/added-dates.json'
+    recorded = json.loads(path.read_text()) if path.exists() else {}
+    missing = set(names) - recorded.keys()
+    history = git_added_dates(root) if missing else {}
+    return {name: recorded.get(name) or history.get(name) or date.today().isoformat() for name in sorted(names)}
+
 def build(root=ROOT):
     overrides = json.loads((root / 'catalog/overrides.json').read_text())
+    folders = [folder for folder in sorted((root / 'skills').iterdir()) if folder.is_dir() and (folder / 'SKILL.md').is_file()]
+    added_dates = skill_added_dates(root, [folder.name for folder in folders])
     rows, issues, names, hashes = [], [], collections.defaultdict(list), collections.defaultdict(list)
     for folder in sorted((root / 'skills').iterdir()):
         if not folder.is_dir():
@@ -85,7 +112,7 @@ def build(root=ROOT):
         tags = [str(t) for t in tags] if isinstance(tags, list) else [str(tags)]
         compatibility, platforms, evidence = classify(text)
         providers = [p for p, pattern in {'OpenAI': r'\bopenai\b|\bgpt-\d', 'Anthropic': r'\banthropic\b|\bclaude\b', 'Google / Gemini': r'\bgemini\b|\bnano banana\b'}.items() if re.search(pattern, text, re.I)]
-        row = dict(id=folder.name, name=name, path=path.relative_to(root).as_posix(), description=' '.join(description.split()),
+        row = dict(id=folder.name, name=name, path=path.relative_to(root).as_posix(), description=' '.join(description.split()), addedAt=added_dates[folder.name],
                    category=category(folder.name, description, tags), tags=tags,
                    compatibility=compatibility, platforms=platforms, evidence=evidence,
                    classificationNote='Inferred from SKILL.md; not runtime-tested. Provider mentions alone do not imply an agent requirement.',
@@ -130,6 +157,7 @@ def build(root=ROOT):
 
 def outputs(root=ROOT):
     rows, audit = build(root)
+    (root / 'catalog/added-dates.json').write_text(json.dumps({row['id']: row['addedAt'] for row in rows}, indent=2) + '\n')
     data = root / 'site/data'
     data.mkdir(parents=True, exist_ok=True)
     (data / 'catalog.json').write_text(json.dumps({'skills': rows, 'summary': audit}, ensure_ascii=False, separators=(',', ':')) + '\n')
@@ -160,8 +188,10 @@ if __name__ == '__main__':
             (temp / 'skills').symlink_to(ROOT / 'skills', target_is_directory=True)
             for d in ('catalog', 'docs', 'site'): (temp / d).mkdir()
             shutil.copy2(ROOT / 'catalog/overrides.json', temp / 'catalog/overrides.json')
+            if (ROOT / 'catalog/added-dates.json').exists():
+                shutil.copy2(ROOT / 'catalog/added-dates.json', temp / 'catalog/added-dates.json')
             outputs(temp)
-            files = ['site/data/catalog.json', 'catalog/audit.json', 'skills.csv', 'docs/AUDIT.md']
+            files = ['site/data/catalog.json', 'catalog/audit.json', 'catalog/added-dates.json', 'skills.csv', 'docs/AUDIT.md']
             stale = [p for p in files if not (ROOT / p).exists() or (ROOT / p).read_bytes() != (temp / p).read_bytes()]
             if stale:
                 sys.exit('Stale generated files: ' + ', '.join(stale))

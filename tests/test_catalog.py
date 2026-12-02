@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 def module(name):
@@ -13,6 +14,15 @@ vendor = module('vendor_skills')
 catalog = module('build_catalog')
 
 class CatalogTests(unittest.TestCase):
+    def test_added_dates_preserve_recorded_dates_and_fill_missing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'catalog').mkdir()
+            (root / 'catalog' / 'added-dates.json').write_text('{"old": "2020-01-01"}')
+            with patch.object(catalog, 'git_added_dates', return_value={'old': '2021-01-01', 'new': '2024-01-01'}):
+                dates = catalog.skill_added_dates(root, ['old', 'new'])
+            self.assertEqual(dates, {'old': '2020-01-01', 'new': '2024-01-01'})
+
     def test_vendor_nested_links_and_idempotency(self):
         with tempfile.TemporaryDirectory() as t:
             base = Path(t); root=base/'repo'; source=base/'source'
