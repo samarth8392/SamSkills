@@ -2,7 +2,7 @@
 
 Static structural audit of every SKILL.md. Does not execute skills, validate external APIs, or certify licenses or runtime compatibility.
 
-- Skill folders indexed: **249**
+- Skill folders indexed: **250**
 - Remaining symlinks: **0**
 - Duplicate declared-name groups: **45**
 - Identical SKILL.md groups: **45**
@@ -14,7 +14,7 @@ Static structural audit of every SKILL.md. Does not execute skills, validate ext
 | Claude-oriented | 3 |
 | Model-agnostic | 237 |
 | Multi-platform | 8 |
-| OpenAI / Codex-oriented | 1 |
+| OpenAI / Codex-oriented | 2 |
 
 Classifications are heuristic with reviewed overrides, not compatibility certifications. See `catalog/overrides.json` and each website detail for evidence. Optional `agents/openai.yaml` does not make a skill Codex-only. Provider mentions describe content, not necessarily dependencies.
 
